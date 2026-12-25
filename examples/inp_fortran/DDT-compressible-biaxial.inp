@@ -1,0 +1,51 @@
+*Heading
+  Cube element: DDT - biaxial
+*Node
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*Element, type=C3D8H, elset=AllElements
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*Solid Section, elset=AllElements, material=CalibMaterial
+*Nset, nset=FaceX0
+1, 4, 5, 8
+*Nset, nset=FaceX1
+2, 3, 6, 7
+*Nset, nset=FaceY0
+1, 2, 5, 6
+*Nset, nset=FaceY1
+3, 4, 7, 8
+*Nset, nset=FaceZ0
+1, 2, 3, 4
+*Nset, nset=FaceZ1
+5, 6, 7, 8
+*Material, name=CalibMaterial
+** Compressible DDT user subroutine (uhyper_ddt.f): N, A, C, K, kappa
+*Hyperelastic, user, type=COMPRESSIBLE, properties=5
+0.5, 0.5, 0.5, 0.05, 50.0
+*Step, nlgeom=YES
+*Static
+0.05,1.0,1E-3,0.05
+*Boundary
+FaceX0, 1, 1, 0.0
+FaceY0, 2, 2, 0.0
+FaceZ0, 3, 3, 0.0
+*Boundary
+FaceX1, 1, 1, 1.0
+FaceY1, 2, 2, 1.0
+*Output, field
+*Node Output
+U, RF
+*Element Output
+S, LE
+*Output, history
+*Node Output, nset=FaceX1
+RF1, U1
+*Node Output, nset=FaceY1
+RF2, U2
+*End Step
