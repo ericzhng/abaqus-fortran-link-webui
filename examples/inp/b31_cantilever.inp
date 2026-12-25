@@ -1,0 +1,51 @@
+** ==========================================================================
+** TEST: B31 — 2-node Timoshenko beam, cantilever (20-element mesh)
+**
+** A single Abaqus B31 element is ~6% soft vs the exact Timoshenko tip
+** deflection (1.897e-4 vs 2.016e-4 m); the mesh is refined so both codes
+** converge to the same value.
+** ==========================================================================
+*HEADING
+B31 Timoshenko Cantilever
+*PREPRINT, ECHO=NO, MODEL=NO, HISTORY=NO
+**
+*NODE
+   1,  0.0,  0.0,  0.0
+  21,  1.0,  0.0,  0.0
+*NGEN, NSET=ALLN
+   1, 21, 1
+**
+*ELEMENT, TYPE=B31, ELSET=BEAM
+   1,  1,  2
+*ELGEN, ELSET=BEAM
+   1, 20, 1, 1
+**
+*BEAM SECTION, ELSET=BEAM, MATERIAL=STEEL, SECTION=RECT
+0.1, 0.1
+0., 0., -1.
+**
+*MATERIAL, NAME=STEEL
+*ELASTIC
+200.0E9, 0.3
+*DENSITY
+7800.0
+**
+*NSET, NSET=LEFT
+1
+*NSET, NSET=RIGHT
+21
+**
+*STEP
+*STATIC
+**
+*BOUNDARY
+LEFT, ENCASTRE
+**
+*CLOAD
+RIGHT, 2, 1000.0
+**
+*NODE PRINT
+U
+*EL PRINT, ELSET=BEAM
+S, E
+*END STEP
