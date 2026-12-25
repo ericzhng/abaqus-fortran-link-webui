@@ -1,3 +1,10 @@
 __pycache__/
 *.py[cod]
 *$py.class
+
+examples/**/*.dat
+examples/**/*.prt
+examples/**/*.com
+examples/**/*.sta
+examples/**/*.odb
+examples/**/*.msg
