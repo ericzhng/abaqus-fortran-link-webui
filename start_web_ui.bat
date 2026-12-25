@@ -12,7 +12,7 @@ if errorlevel 1 (
 )
 
 echo Starting Abaqus + Fortran Runner Web UI...
-python "%~dp0web_app.py" %*
+python "%~dp0app\web_app.py" %*
 if errorlevel 1 (
     echo [ERROR] Web UI exited with an error.
     pause
