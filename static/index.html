@@ -9,16 +9,53 @@
       --bg: #0f172a;
       --panel: #1e293b;
       --panel-alt: #162032;
+      --input-bg: #0f172a;
+      --surface-dark: #090f1d;
+      --surface-gutter: #0d1526;
+      --table-head: #141e30;
+      --btn-bg: #273549;
+      --btn-hover: #334155;
+      --btn-border-hover: #475569;
+      --tree-hover: #26354d;
+      --tree-active: #0c4a6e;
+      --tree-active-text: #e0f2fe;
       --border: #334155;
       --text: #e2e8f0;
       --muted: #94a3b8;
+      --gutter-text: #64748b;
       --accent: #38bdf8;
       --accent-hover: #0ea5e9;
+      --accent-text: #082f49;
       --success: #22c55e;
       --warn: #f59e0b;
       --danger: #ef4444;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
       --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    :root[data-theme="light"] {
+      --bg: #f1f5f9;
+      --panel: #ffffff;
+      --panel-alt: #f8fafc;
+      --input-bg: #ffffff;
+      --surface-dark: #f8fafc;
+      --surface-gutter: #eef2f6;
+      --table-head: #f1f5f9;
+      --btn-bg: #e2e8f0;
+      --btn-hover: #cbd5e1;
+      --btn-border-hover: #94a3b8;
+      --tree-hover: #e2e8f0;
+      --tree-active: #bae6fd;
+      --tree-active-text: #0c4a6e;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --gutter-text: #64748b;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --accent-text: #ffffff;
+      --success: #16a34a;
+      --warn: #d97706;
+      --danger: #dc2626;
     }
     * { box-sizing: border-box; }
     body {
@@ -57,7 +94,7 @@
       border-radius: 999px;
       font-size: 11.5px;
       font-weight: 600;
-      background: #0b1220;
+      background: var(--surface-dark);
       border: 1px solid var(--border);
     }
     .badge.running { border-color: var(--accent); color: var(--accent); }
@@ -76,7 +113,7 @@
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 10px;
-      overflow: hidden;
+      overflow: visible;
     }
     .card-header {
       display: flex;
@@ -85,6 +122,8 @@
       padding: 10px 14px;
       background: var(--panel-alt);
       border-bottom: 1px solid var(--border);
+      border-top-left-radius: 10px;
+      border-top-right-radius: 10px;
       gap: 10px;
       flex-wrap: wrap;
     }
@@ -118,7 +157,7 @@
       padding: 7px 10px;
       border-radius: 6px;
       border: 1px solid var(--border);
-      background: #0f172a;
+      background: var(--input-bg);
       color: var(--text);
       font-family: var(--mono);
       font-size: 12px;
@@ -131,7 +170,7 @@
       padding: 7px 13px;
       border-radius: 6px;
       border: 1px solid var(--border);
-      background: #273549;
+      background: var(--btn-bg);
       color: var(--text);
       cursor: pointer;
       font-size: 12.5px;
@@ -140,13 +179,13 @@
       white-space: nowrap;
     }
     button:hover:not(:disabled) {
-      background: #334155;
-      border-color: #475569;
+      background: var(--btn-hover);
+      border-color: var(--btn-border-hover);
     }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.primary {
       background: var(--accent);
-      color: #082f49;
+      color: var(--accent-text);
       border-color: var(--accent);
       font-weight: 600;
     }
@@ -157,6 +196,88 @@
       color: #fecaca;
     }
     button.danger:hover:not(:disabled) { background: #991b1b; }
+
+    /* Single editable combobox for Default CPUs */
+    .combobox {
+      position: relative;
+      display: flex;
+      width: 100%;
+    }
+    .combobox input {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+      border-right: none;
+      -moz-appearance: textfield;
+    }
+    .combobox-toggle {
+      width: 34px;
+      padding: 0;
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+    }
+    .combobox-toggle:hover {
+      background: var(--btn-bg);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .combobox:focus-within input,
+    .combobox:focus-within .combobox-toggle {
+      border-color: var(--accent);
+    }
+    .combobox-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      max-height: 220px;
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+      z-index: 50;
+    }
+    .combobox-menu.open { display: block; }
+    .combobox-option {
+      padding: 6px 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .combobox-option:hover { background: var(--tree-hover); }
+    .combobox-option.selected {
+      background: var(--tree-active);
+      color: var(--tree-active-text);
+      font-weight: 600;
+    }
+    .theme-icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 999px;
+      font-size: 16px;
+      line-height: 1;
+      background: var(--surface-dark);
+      border: 1px solid var(--border);
+    }
+    .theme-icon-btn:hover {
+      background: var(--btn-hover);
+      border-color: var(--btn-border-hover);
+    }
 
     .workspace-split {
       display: grid;
@@ -182,14 +303,14 @@
     th {
       color: var(--muted);
       font-weight: 600;
-      background: #141e30;
+      background: var(--table-head);
     }
     td.mono { font-family: var(--mono); font-size: 11.5px; }
 
     .progress-wrap {
       width: 100%;
       height: 10px;
-      background: #0b1220;
+      background: var(--surface-dark);
       border: 1px solid var(--border);
       border-radius: 999px;
       overflow: hidden;
@@ -205,7 +326,7 @@
     pre.console {
       margin: 0;
       padding: 12px;
-      background: #090f1d;
+      background: var(--surface-dark);
       border: 1px solid var(--border);
       border-radius: 8px;
       font-family: var(--mono);
@@ -233,14 +354,14 @@
       cursor: pointer;
       user-select: none;
     }
-    .tree-item:hover { background: #26354d; }
-    .tree-item.active { background: #0c4a6e; color: #e0f2fe; }
+    .tree-item:hover { background: var(--tree-hover); }
+    .tree-item.active { background: var(--tree-active); color: var(--tree-active-text); }
     .tree-item.binary { color: var(--muted); opacity: 0.72; }
-    .tree-children { padding-left: 16px; border-left: 1px dashed #334155; margin-left: 12px; }
+    .tree-children { padding-left: 16px; border-left: 1px dashed var(--border); margin-left: 12px; }
     .tree-size { margin-left: auto; color: var(--muted); font-size: 10.5px; }
 
     .viewer-wrap {
-      background: #090f1d;
+      background: var(--surface-dark);
       border: 1px solid var(--border);
       border-radius: 8px;
       max-height: 460px;
@@ -262,10 +383,10 @@
     .viewer-table td.ln {
       width: 1%;
       text-align: right;
-      color: #64748b;
+      color: var(--gutter-text);
       user-select: none;
-      border-right: 1px solid #1e293b;
-      background: #0d1526;
+      border-right: 1px solid var(--border);
+      background: var(--surface-gutter);
     }
     .toast {
       font-size: 12px;
@@ -295,8 +416,8 @@
       <div class="subtitle">Cross-platform batch runner, compiler scanner, case explorer &amp; ASCII viewer</div>
     </div>
     <div class="row">
-      <span id="globalBadge" class="badge">Idle</span>
       <span id="toast" class="toast"></span>
+      <button type="button" id="btnThemeToggle" class="theme-icon-btn" onclick="toggleTheme()" title="Switch to light theme" aria-label="Toggle theme">☀️</button>
     </div>
   </header>
 
@@ -335,8 +456,13 @@
             <input type="text" id="inpMsvc" placeholder="Optional vcvars64.bat path" style="margin-top:6px" />
           </div>
           <div>
-            <label>Default CPUs</label>
-            <input type="number" id="inpCpus" min="1" value="1" />
+            <label>Default CPUs <span id="maxCpusHint" class="muted"></span></label>
+            <div class="combobox" id="cpuCombobox">
+              <input type="text" id="inpCpus" inputmode="numeric" value="1" placeholder="Select or type CPU count" onchange="enforceCpuLimit(true)" onkeydown="handleCpuKeydown(event)" />
+              <button type="button" class="combobox-toggle" id="btnCpuToggle" aria-label="Toggle CPU options" onclick="toggleCpuMenu(event)">▾</button>
+              <div class="combobox-menu" id="cpuMenu"></div>
+            </div>
+            <div id="cpuWarning" style="display:none;color:var(--warn);font-size:11.5px;margin-top:4px"></div>
           </div>
           <div>
             <label>Default Extra Abaqus Arguments</label>
@@ -352,7 +478,10 @@
     <!-- 2. Cases & Execution Card -->
     <section class="card">
       <div class="card-header">
-        <h2>2. Simulation Folder, Cases &amp; Progress</h2>
+        <div class="row" style="gap:10px">
+          <h2>2. Simulation Folder, Cases &amp; Progress</h2>
+          <span id="runBadge" class="badge">Idle</span>
+        </div>
         <div class="row">
           <button onclick="startRun(true)" id="btnDryRun">Dry Run (Preview)</button>
           <button class="primary" onclick="startRun(false)" id="btnRun">Execute Selected</button>
@@ -362,9 +491,9 @@
       <div class="card-body">
         <div class="row" style="margin-bottom:10px">
           <div class="grow">
-            <input type="text" id="inpWorkDir" placeholder="Enter root folder containing .inp and .f/.f90 cases (subfolders supported)" />
+            <input type="text" id="inpWorkDir" placeholder="Enter root folder containing .inp and .f/.f90 cases (press Enter or Browse...)" onchange="loadFolder()" onkeydown="if (event.key === 'Enter') loadFolder()" />
           </div>
-          <button class="primary" onclick="loadFolder()">Load Folder</button>
+          <button class="primary" id="btnBrowse" onclick="browseFolder()">Browse...</button>
           <button onclick="toggleSelectAll()">Toggle All</button>
         </div>
 
@@ -436,6 +565,7 @@
     let currentFileContent = "";
     let selectedCaseIds = new Set();
     let eventSource = null;
+    let maxCpus = 1;
 
     function showToast(msg, isError = false) {
       const el = document.getElementById("toast");
@@ -482,6 +612,133 @@
       if (val) document.getElementById(inpId).value = val;
     }
 
+    function applyTheme(mode) {
+      const effective = mode === "light" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", effective);
+      const btn = document.getElementById("btnThemeToggle");
+      if (btn) {
+        if (effective === "dark") {
+          btn.textContent = "☀️";
+          btn.title = "Switch to light theme";
+        } else {
+          btn.textContent = "🌙";
+          btn.title = "Switch to dark theme";
+        }
+      }
+    }
+
+    function toggleTheme() {
+      const current = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+      const next = current === "dark" ? "light" : "dark";
+      localStorage.setItem("abaqus_runner_theme", next);
+      applyTheme(next);
+    }
+
+    function getCpuChoices(maxVal) {
+      const choices = new Set();
+      if (maxVal <= 32) {
+        for (let i = 1; i <= maxVal; i++) choices.add(i);
+      } else {
+        for (const v of [1, 2, 4, 6, 8, 12, 16, 20, 24, 32, 48, 64, 96, 128]) {
+          if (v <= maxVal) choices.add(v);
+        }
+        choices.add(maxVal);
+      }
+      return Array.from(choices).sort((a, b) => a - b);
+    }
+
+    function renderCpuMenu(selectedVal) {
+      const menu = document.getElementById("cpuMenu");
+      menu.innerHTML = "";
+      for (const n of getCpuChoices(maxCpus)) {
+        const opt = document.createElement("div");
+        opt.className = "combobox-option" + (String(selectedVal) === String(n) ? " selected" : "");
+        opt.innerHTML = `<span>${n}</span>${n === maxCpus ? '<span class="muted">max physical cores</span>' : ""}`;
+        opt.onclick = () => {
+          document.getElementById("inpCpus").value = String(n);
+          document.getElementById("cpuWarning").style.display = "none";
+          closeCpuMenu();
+          renderCpuMenu(n);
+        };
+        menu.appendChild(opt);
+      }
+    }
+
+    function toggleCpuMenu(evt) {
+      evt.stopPropagation();
+      const menu = document.getElementById("cpuMenu");
+      if (menu.classList.contains("open")) {
+        closeCpuMenu();
+      } else {
+        renderCpuMenu(document.getElementById("inpCpus").value.trim());
+        menu.classList.add("open");
+      }
+    }
+
+    function closeCpuMenu() {
+      const menu = document.getElementById("cpuMenu");
+      if (menu) menu.classList.remove("open");
+    }
+
+    function handleCpuKeydown(evt) {
+      if (evt.key === "ArrowDown") {
+        evt.preventDefault();
+        renderCpuMenu(document.getElementById("inpCpus").value.trim());
+        document.getElementById("cpuMenu").classList.add("open");
+      } else if (evt.key === "Escape") {
+        closeCpuMenu();
+      } else if (evt.key === "Enter") {
+        enforceCpuLimit(true);
+        closeCpuMenu();
+      }
+    }
+
+    document.addEventListener("click", (evt) => {
+      const box = document.getElementById("cpuCombobox");
+      if (box && !box.contains(evt.target)) closeCpuMenu();
+    });
+
+    function populateCpuDropdown(maxVal, currentVal) {
+      maxCpus = Math.max(1, parseInt(maxVal || "1", 10));
+      document.getElementById("maxCpusHint").textContent = `(max physical cores: ${maxCpus})`;
+      const inp = document.getElementById("inpCpus");
+      if (currentVal !== undefined && currentVal !== null && String(currentVal) !== "") {
+        inp.value = String(currentVal);
+      }
+      renderCpuMenu(inp.value.trim());
+    }
+
+    function enforceCpuLimit(notify = true) {
+      const inp = document.getElementById("inpCpus");
+      const warnEl = document.getElementById("cpuWarning");
+      let val = parseInt(inp.value.trim(), 10);
+      if (isNaN(val) || val < 1) {
+        val = 1;
+        inp.value = "1";
+        if (notify) {
+          warnEl.textContent = "CPU count must be at least 1; set to 1.";
+          warnEl.style.display = "block";
+        }
+        renderCpuMenu(val);
+        return val;
+      }
+      if (val > maxCpus) {
+        const msg = `Requested CPU count (${val}) exceeds PC physical cores (${maxCpus}); reduced to ${maxCpus}.`;
+        val = maxCpus;
+        inp.value = String(maxCpus);
+        if (notify) {
+          warnEl.textContent = msg;
+          warnEl.style.display = "block";
+          showToast(msg, true);
+        }
+      } else {
+        inp.value = String(val);
+        warnEl.style.display = "none";
+      }
+      renderCpuMenu(val);
+      return val;
+    }
+
     async function loadConfig() {
       const res = await fetch("/api/config");
       const cfg = await res.json();
@@ -489,7 +746,9 @@
       document.getElementById("inpFortran").value = cfg.fortran_compiler_path || "";
       document.getElementById("inpEnvScript").value = cfg.fortran_env_script || "";
       document.getElementById("inpMsvc").value = cfg.msvc_env_script || "";
+      populateCpuDropdown(cfg.max_cpus || 1, cfg.default_cpus || 1);
       document.getElementById("inpCpus").value = cfg.default_cpus || 1;
+      enforceCpuLimit(false);
       document.getElementById("inpExtraArgs").value = cfg.default_extra_args || "interactive ask_delete=OFF";
       if (cfg.default_work_dir) {
         document.getElementById("inpWorkDir").value = cfg.default_work_dir;
@@ -497,12 +756,13 @@
     }
 
     async function saveConfig() {
+      const cpusVal = enforceCpuLimit(true);
       const payload = {
         abaqus_path: document.getElementById("inpAbaqus").value.trim(),
         fortran_compiler_path: document.getElementById("inpFortran").value.trim(),
         fortran_env_script: document.getElementById("inpEnvScript").value.trim(),
         msvc_env_script: document.getElementById("inpMsvc").value.trim(),
-        default_cpus: parseInt(document.getElementById("inpCpus").value || "1", 10),
+        default_cpus: cpusVal,
         default_extra_args: document.getElementById("inpExtraArgs").value.trim(),
         default_work_dir: document.getElementById("inpWorkDir").value.trim(),
       };
@@ -511,11 +771,20 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+      const data = await res.json();
       if (res.ok) {
-        showToast("Saved config.json");
+        if (data.max_cpus) populateCpuDropdown(data.max_cpus, data.default_cpus);
+        document.getElementById("inpCpus").value = data.default_cpus;
+        if (data.warning) {
+          const warnEl = document.getElementById("cpuWarning");
+          warnEl.textContent = data.warning;
+          warnEl.style.display = "block";
+          showToast(data.warning, true);
+        } else {
+          showToast("Saved config.json");
+        }
       } else {
-        const err = await res.json();
-        showToast(err.error || "Save failed", true);
+        showToast(data.error || "Save failed", true);
       }
     }
 
@@ -530,9 +799,14 @@
         populateSelect("selFortran", data.fortran || [], "Fortran compiler", document.getElementById("inpFortran").value);
         populateSelect("selEnvScript", data.fortran_env_scripts || [], "env script", document.getElementById("inpEnvScript").value);
         populateSelect("selMsvc", data.msvc_env_scripts || [], "MSVC script", document.getElementById("inpMsvc").value);
+        if (data.max_cpus) {
+          populateCpuDropdown(data.max_cpus, document.getElementById("inpCpus").value);
+          enforceCpuLimit(true);
+        }
 
         document.getElementById("scanSummary").innerHTML =
           `Detected on <strong>${escapeHtml(data.platform)}</strong>: ` +
+          `<strong>${escapeHtml(data.max_cpus || "?")}</strong> physical core(s), ` +
           `<strong>${(data.abaqus || []).length}</strong> Abaqus solver(s), ` +
           `<strong>${(data.fortran || []).length}</strong> Fortran compiler(s), ` +
           `<strong>${(data.fortran_env_scripts || []).length}</strong> oneAPI env script(s), ` +
@@ -546,6 +820,38 @@
       }
     }
 
+    async function browseFolder() {
+      const btn = document.getElementById("btnBrowse");
+      const currentDir = document.getElementById("inpWorkDir").value.trim();
+      btn.disabled = true;
+      btn.textContent = "Opening...";
+      try {
+        const res = await fetch("/api/browse", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            initial_dir: currentDir,
+            title: "Select Simulation Root Folder",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || "Failed to open folder picker", true);
+          return;
+        }
+        if (data.path) {
+          document.getElementById("inpWorkDir").value = data.path;
+          await loadFolder();
+          showToast("Folder selected");
+        }
+      } catch (e) {
+        showToast("Browse failed: " + e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Browse...";
+      }
+    }
+
     async function loadFolder() {
       const dir = document.getElementById("inpWorkDir").value.trim();
       if (!dir) {
@@ -554,6 +860,62 @@
       }
       currentRoot = dir;
       await Promise.all([loadCases(dir), loadTree(dir)]);
+    }
+
+    let lastRunStatus = null;
+
+    function normPathKey(p) {
+      return String(p || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+    }
+
+    function updateRunBadge(status) {
+      const badge = document.getElementById("runBadge");
+      const progressBar = document.getElementById("progressBar");
+      const progressText = document.getElementById("progressText");
+      if (!badge) return;
+
+      const s = status || lastRunStatus;
+      const sameFolder = s && s.root_dir && currentRoot && normPathKey(s.root_dir) === normPathKey(currentRoot);
+
+      if (s && s.running) {
+        badge.textContent = s.dry_run ? "Dry-Running" : "Running";
+        badge.className = "badge running";
+        const pct = Math.round(s.progress || 0);
+        progressBar.style.width = pct + "%";
+        progressText.textContent = `${s.completed}/${s.total} completed, ${s.failed} failed, ${s.cancelled} cancelled (${pct}%)`;
+        return;
+      }
+
+      if (sameFolder && s.total > 0) {
+        const pct = Math.round(s.progress || 0);
+        progressBar.style.width = pct + "%";
+        progressText.textContent = `${s.completed}/${s.total} completed, ${s.failed} failed, ${s.cancelled} cancelled (${pct}%)`;
+        if (s.failed > 0) {
+          badge.textContent = `Failed (${s.failed})`;
+          badge.className = "badge failed";
+        } else if (s.cancelled > 0) {
+          badge.textContent = "Cancelled";
+          badge.className = "badge cancelled";
+        } else if (s.completed === s.total) {
+          badge.textContent = s.dry_run ? "Dry-Run Done" : "Completed";
+          badge.className = "badge completed";
+        } else {
+          badge.textContent = "Idle";
+          badge.className = "badge";
+        }
+        return;
+      }
+
+      progressBar.style.width = "0%";
+      if (currentCases.length > 0) {
+        badge.textContent = `Ready (${currentCases.length})`;
+        badge.className = "badge";
+        progressText.textContent = "Cases loaded. Click Execute Selected or Dry Run.";
+      } else {
+        badge.textContent = "Idle";
+        badge.className = "badge";
+        progressText.textContent = "No active run.";
+      }
     }
 
     async function loadCases(dir) {
@@ -567,7 +929,13 @@
       document.getElementById("inpWorkDir").value = data.dir;
       currentCases = data.cases || [];
       selectedCaseIds = new Set(currentCases.map(c => c.case_id));
+      // Sync status only if the backend run belongs to this same folder
+      if (lastRunStatus && normPathKey(lastRunStatus.root_dir) === normPathKey(currentRoot) && lastRunStatus.cases) {
+        const byId = new Map(lastRunStatus.cases.map(c => [c.case_id, c]));
+        currentCases = currentCases.map(c => byId.get(c.case_id) || c);
+      }
       renderCases();
+      updateRunBadge();
     }
 
     function renderCases() {
@@ -721,6 +1089,7 @@
         showToast("Select at least one case", true);
         return;
       }
+      const cpusVal = enforceCpuLimit(true);
       document.getElementById("consoleLog").textContent = "";
       const res = await fetch("/api/run", {
         method: "POST",
@@ -728,7 +1097,7 @@
         body: JSON.stringify({
           dir,
           case_ids: ids,
-          cpus: parseInt(document.getElementById("inpCpus").value || "1", 10),
+          cpus: cpusVal,
           extra_args: document.getElementById("inpExtraArgs").value.trim(),
           dry_run: dryRun,
         }),
@@ -747,7 +1116,7 @@
     }
 
     function applyStatus(status) {
-      const badge = document.getElementById("globalBadge");
+      lastRunStatus = status;
       const btnRun = document.getElementById("btnRun");
       const btnDry = document.getElementById("btnDryRun");
       const btnStop = document.getElementById("btnStop");
@@ -756,31 +1125,13 @@
       btnDry.disabled = status.running;
       btnStop.disabled = !status.running;
 
-      if (status.running) {
-        badge.textContent = status.dry_run ? "Dry-Running" : "Running";
-        badge.className = "badge running";
-      } else if (status.total > 0 && status.failed > 0) {
-        badge.textContent = `Finished (${status.failed} failed)`;
-        badge.className = "badge failed";
-      } else if (status.total > 0 && status.completed === status.total) {
-        badge.textContent = "Completed";
-        badge.className = "badge completed";
-      } else {
-        badge.textContent = "Idle";
-        badge.className = "badge";
-      }
-
-      const pct = Math.round(status.progress || 0);
-      document.getElementById("progressBar").style.width = pct + "%";
-      document.getElementById("progressText").textContent = status.total
-        ? `${status.completed}/${status.total} completed, ${status.failed} failed, ${status.cancelled} cancelled (${pct}%)`
-        : "No active run.";
-
-      if (status.cases && status.cases.length) {
+      const sameFolder = status.root_dir && currentRoot && normPathKey(status.root_dir) === normPathKey(currentRoot);
+      if (sameFolder && status.cases && status.cases.length) {
         const byId = new Map(status.cases.map(c => [c.case_id, c]));
         currentCases = currentCases.map(c => byId.get(c.case_id) || c);
         renderCases();
       }
+      updateRunBadge(status);
 
       if (status.logs && status.logs.length && !document.getElementById("consoleLog").textContent.trim()) {
         const con = document.getElementById("consoleLog");
@@ -807,6 +1158,8 @@
     }
 
     (async () => {
+      const savedTheme = localStorage.getItem("abaqus_runner_theme") === "light" ? "light" : "dark";
+      applyTheme(savedTheme);
       await loadConfig();
       connectSSE();
       populateSelect("selAbaqus", [], "Abaqus solver", "");
