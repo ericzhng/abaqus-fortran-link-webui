@@ -7,7 +7,9 @@ import argparse
 import json
 import mimetypes
 import os
+import platform
 import queue
+import subprocess
 import threading
 import time
 import webbrowser
@@ -281,6 +283,64 @@ def build_tree(root_dir: str, max_depth: int = 5) -> Dict[str, object]:
     }
 
 
+def pick_directory_dialog(initial_dir: str = "", title: str = "Select Simulation Folder") -> str:
+    """Open a native OS folder picker dialog and return the chosen path (or '' if cancelled)."""
+    init = str(Path(initial_dir).resolve()) if initial_dir and Path(initial_dir).exists() else ""
+
+    # 1. Cross-platform tkinter dialog (standard library on Windows/macOS and most Linux setups)
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            root.attributes("-topmost", True)
+        except Exception:
+            pass
+        selected = filedialog.askdirectory(title=title, initialdir=init or None, mustexist=True)
+        root.destroy()
+        return os.path.normpath(selected) if selected else ""
+    except Exception:
+        pass
+
+    sys_name = platform.system().lower()
+    # 2. Windows fallback via PowerShell FolderBrowserDialog
+    if sys_name.startswith("win"):
+        escaped_title = title.replace("'", "''")
+        escaped_init = init.replace("'", "''")
+        ps_script = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog; "
+            f"$dlg.Description = '{escaped_title}'; "
+            + (f"$dlg.SelectedPath = '{escaped_init}'; " if escaped_init else "")
+            + "if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) "
+            "{ [Console]::Out.Write($dlg.SelectedPath) }"
+        )
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        return os.path.normpath(proc.stdout.strip()) if proc.returncode == 0 and proc.stdout.strip() else ""
+
+    # 3. macOS fallback via osascript
+    if sys_name == "darwin":
+        script = f'POSIX path of (choose folder with prompt "{title}")'
+        proc = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=300)
+        return proc.stdout.strip() if proc.returncode == 0 else ""
+
+    # 4. Linux fallback via zenity
+    proc = subprocess.run(
+        ["zenity", "--file-selection", "--directory", f"--title={title}"],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    return proc.stdout.strip() if proc.returncode == 0 else ""
+
+
 def read_ascii_file(file_path: str, root_dir: Optional[str] = None) -> Dict[str, object]:
     target = Path(file_path).resolve()
     if root_dir:
@@ -400,7 +460,9 @@ class AbaqusWebHandler(BaseHTTPRequestHandler):
 
         try:
             if parsed.path == "/api/config":
-                self._send_json(runner.load_config())
+                cfg = runner.load_config()
+                cfg["max_cpus"] = runner.get_max_cpus()
+                self._send_json(cfg)
                 return
 
             if parsed.path == "/api/status":
@@ -457,12 +519,27 @@ class AbaqusWebHandler(BaseHTTPRequestHandler):
         try:
             if parsed.path == "/api/config":
                 body = self._read_json_body()
+                warning = ""
+                if "default_cpus" in body:
+                    clamped, warning = runner.clamp_cpus(body.get("default_cpus"))
+                    body["default_cpus"] = clamped
                 saved = runner.save_config(body)
+                saved["max_cpus"] = runner.get_max_cpus()
+                if warning:
+                    saved["warning"] = warning
                 self._send_json(saved)
                 return
 
             if parsed.path == "/api/scan":
                 self._send_json(runner.scan_system())
+                return
+
+            if parsed.path == "/api/browse":
+                body = self._read_json_body()
+                initial_dir = str(body.get("initial_dir") or "").strip()
+                title = str(body.get("title") or "Select Simulation Folder").strip()
+                selected = pick_directory_dialog(initial_dir=initial_dir, title=title)
+                self._send_json({"path": selected, "cancelled": not bool(selected)})
                 return
 
             if parsed.path == "/api/run":
@@ -476,7 +553,11 @@ class AbaqusWebHandler(BaseHTTPRequestHandler):
                     self._send_json({"error": "'case_ids' must be a list."}, HTTPStatus.BAD_REQUEST)
                     return
                 cpus = body.get("cpus")
-                cpus_val = int(cpus) if cpus not in (None, "") else None
+                cpu_warning = ""
+                if cpus not in (None, ""):
+                    cpus_val, cpu_warning = runner.clamp_cpus(cpus)
+                else:
+                    cpus_val = None
                 extra_args = body.get("extra_args")
                 extra_val = str(extra_args) if extra_args is not None else None
                 dry_run = bool(body.get("dry_run", False))
@@ -487,6 +568,10 @@ class AbaqusWebHandler(BaseHTTPRequestHandler):
                     extra_args=extra_val,
                     dry_run=dry_run,
                 )
+                if cpu_warning:
+                    RUN_MANAGER.append_log(f"[WARN] {cpu_warning}")
+                    status["warning"] = cpu_warning
+                    status["effective_cpus"] = cpus_val
                 self._send_json(status)
                 return
 
