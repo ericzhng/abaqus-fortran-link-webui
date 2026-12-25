@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import glob
 import json
 import os
@@ -15,18 +16,29 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import TypedDict
+
+
+class CommandSpec(TypedDict):
+    argv: list[str]
+    env: dict[str, str]
+    cwd: str
+    preview: str
+    cpu_warning: str
+
 
 BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_CONFIG_PATH = BASE_DIR / "config.json"
+PROJECT_ROOT = BASE_DIR.parent
+DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "config.json"
 DEFAULT_BAT_PATH = BASE_DIR / "run_abaqus_fortran.bat"
 
 FORTRAN_EXTENSIONS = {".f", ".for", ".f90", ".f95", ".f03", ".f08"}
 INP_EXTENSION = ".inp"
 
-DEFAULT_CONFIG: Dict[str, object] = {
+DEFAULT_CONFIG: dict[str, object] = {
     "abaqus_path": "",
     "fortran_compiler_path": "",
     "fortran_env_script": "",
@@ -44,14 +56,14 @@ class SimulationCase:
     rel_dir: str
     inp_file: str
     fortran_file: str = ""
-    extra_fortran_files: List[str] = field(default_factory=list)
+    extra_fortran_files: list[str] = field(default_factory=list)
     status: str = "pending"  # pending | running | completed | failed | cancelled
-    exit_code: Optional[int] = None
+    exit_code: int | None = None
     command_preview: str = ""
-    started_at: Optional[float] = None
-    finished_at: Optional[float] = None
+    started_at: float | None = None
+    finished_at: float | None = None
 
-    def to_dict(self) -> Dict[str, object]:
+    def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
 
@@ -61,7 +73,7 @@ def is_windows() -> bool:
 
 def get_max_cpus() -> int:
     """Return physical CPU core count (excluding SMT/hyper-threading logical threads)."""
-    try:
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
         if is_windows():
             proc = subprocess.run(
                 [
@@ -70,6 +82,7 @@ def get_max_cpus() -> int:
                     "-Command",
                     "(Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfCores -Sum).Sum",
                 ],
+                check=False,
                 capture_output=True,
                 text=True,
                 timeout=10,
@@ -80,6 +93,7 @@ def get_max_cpus() -> int:
         elif platform.system().lower() == "darwin":
             proc = subprocess.run(
                 ["sysctl", "-n", "hw.physicalcpu"],
+                check=False,
                 capture_output=True,
                 text=True,
                 timeout=5,
@@ -93,7 +107,9 @@ def get_max_cpus() -> int:
             if cpuinfo.exists():
                 cores = set()
                 phys_id = "0"
-                for line in cpuinfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+                for line in cpuinfo.read_text(
+                    encoding="utf-8", errors="ignore"
+                ).splitlines():
                     if line.startswith("physical id"):
                         phys_id = line.split(":", 1)[1].strip()
                     elif line.startswith("core id"):
@@ -101,16 +117,18 @@ def get_max_cpus() -> int:
                         cores.add((phys_id, core_id))
                 if cores:
                     return len(cores)
-    except Exception:
-        pass
     return max(1, os.cpu_count() or 1)
 
 
-def clamp_cpus(value: object, on_log: Optional[Callable[[str], None]] = None) -> tuple[int, str]:
+def clamp_cpus(
+    value: object, on_log: Callable[[str], None] | None = None
+) -> tuple[int, str]:
     max_cpus = get_max_cpus()
     warning = ""
     try:
-        cpus = int(value)  # type: ignore[arg-type]
+        if isinstance(value, bool):
+            raise TypeError("Boolean is not a valid CPU count.")
+        cpus = int(value) if isinstance(value, (int, float, str)) else int(str(value))
     except (TypeError, ValueError):
         cpus = 1
         warning = f"Invalid CPU count '{value}'; defaulting to 1."
@@ -125,7 +143,7 @@ def clamp_cpus(value: object, on_log: Optional[Callable[[str], None]] = None) ->
     return cpus, warning
 
 
-def load_config(config_path: Optional[Path] = None) -> Dict[str, object]:
+def load_config(config_path: Path | None = None) -> dict[str, object]:
     path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
     cfg = dict(DEFAULT_CONFIG)
     if path.exists():
@@ -138,7 +156,9 @@ def load_config(config_path: Optional[Path] = None) -> Dict[str, object]:
     return cfg
 
 
-def save_config(cfg: Dict[str, object], config_path: Optional[Path] = None) -> Dict[str, object]:
+def save_config(
+    cfg: dict[str, object], config_path: Path | None = None
+) -> dict[str, object]:
     path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
     merged = dict(DEFAULT_CONFIG)
     for k in DEFAULT_CONFIG:
@@ -149,28 +169,32 @@ def save_config(cfg: Dict[str, object], config_path: Optional[Path] = None) -> D
     return merged
 
 
-def _dedupe_paths(paths: List[str]) -> List[str]:
+def _dedupe_paths(paths: list[str]) -> list[str]:
     seen = set()
     result = []
     for p in paths:
         if not p:
             continue
-        norm = os.path.normcase(os.path.normpath(p)) if is_windows() else os.path.normpath(p)
+        norm = (
+            os.path.normcase(os.path.normpath(p))
+            if is_windows()
+            else os.path.normpath(p)
+        )
         if norm not in seen:
             seen.add(norm)
             result.append(os.path.normpath(p))
     return result
 
 
-def _safe_glob(pattern: str) -> List[str]:
+def _safe_glob(pattern: str) -> list[str]:
     try:
         return glob.glob(pattern, recursive=True)
-    except Exception:
+    except OSError:
         return []
 
 
-def scan_abaqus_installations() -> List[Dict[str, str]]:
-    found: List[str] = []
+def scan_abaqus_installations() -> list[dict[str, str]]:
+    found: list[str] = []
     candidates = ["abaqus.bat", "abaqus"] if is_windows() else ["abaqus"]
     for name in candidates:
         w = shutil.which(name)
@@ -193,7 +217,9 @@ def scan_abaqus_installations() -> List[Dict[str, str]]:
         found = [
             p
             for p in found
-            if not re.search(r"abq_(cae|odb)_open\.bat$", os.path.basename(p), re.I)
+            if not re.search(
+                r"abq_(cae|odb)_open\.bat$", os.path.basename(p), re.IGNORECASE
+            )
         ]
     else:
         search_globs = [
@@ -217,8 +243,8 @@ def scan_abaqus_installations() -> List[Dict[str, str]]:
     return results
 
 
-def scan_fortran_compilers() -> List[Dict[str, str]]:
-    found: List[str] = []
+def scan_fortran_compilers() -> list[dict[str, str]]:
+    found: list[str] = []
     compiler_names = (
         ["ifx.exe", "ifort.exe", "gfortran.exe", "flang.exe"]
         if is_windows()
@@ -263,7 +289,11 @@ def scan_fortran_compilers() -> List[Dict[str, str]]:
     results = []
     for p in _dedupe_paths(found):
         if os.path.isfile(p):
-            kind = "intel" if any(k in os.path.basename(p).lower() for k in ("ifort", "ifx")) else "gnu/other"
+            kind = (
+                "intel"
+                if any(k in os.path.basename(p).lower() for k in ("ifort", "ifx"))
+                else "gnu/other"
+            )
             # Try extracting version/folder hint without executing slow binaries
             parent_hint = os.path.dirname(p)
             results.append(
@@ -277,8 +307,8 @@ def scan_fortran_compilers() -> List[Dict[str, str]]:
     return results
 
 
-def scan_env_scripts() -> List[Dict[str, str]]:
-    found: List[str] = []
+def scan_env_scripts() -> list[dict[str, str]]:
+    found: list[str] = []
     if is_windows():
         patterns = [
             r"C:\Program Files (x86)\Intel\oneAPI\setvars.bat",
@@ -304,20 +334,24 @@ def scan_env_scripts() -> List[Dict[str, str]]:
     return results
 
 
-def scan_msvc_scripts() -> List[Dict[str, str]]:
+def scan_msvc_scripts() -> list[dict[str, str]]:
     if not is_windows():
         return []
-    found: List[str] = []
+    found: list[str] = []
     patterns = [
         r"C:\Program Files\Microsoft Visual Studio\*\*\VC\Auxiliary\Build\vcvars64.bat",
         r"C:\Program Files (x86)\Microsoft Visual Studio\*\*\VC\Auxiliary\Build\vcvars64.bat",
     ]
     for pat in patterns:
         found.extend(_safe_glob(pat))
-    return [{"name": os.path.basename(p), "path": p, "label": p} for p in _dedupe_paths(found) if os.path.isfile(p)]
+    return [
+        {"name": os.path.basename(p), "path": p, "label": p}
+        for p in _dedupe_paths(found)
+        if os.path.isfile(p)
+    ]
 
 
-def scan_system() -> Dict[str, object]:
+def scan_system() -> dict[str, object]:
     return {
         "platform": platform.platform(),
         "is_windows": is_windows(),
@@ -329,21 +363,27 @@ def scan_system() -> Dict[str, object]:
     }
 
 
-def discover_cases(root_dir: str | Path) -> List[SimulationCase]:
+def discover_cases(root_dir: str | Path) -> list[SimulationCase]:
     root = Path(root_dir).resolve()
     if not root.exists() or not root.is_dir():
         raise FileNotFoundError(f"Directory not found: {root}")
 
-    cases: List[SimulationCase] = []
+    cases: list[SimulationCase] = []
     idx = 1
     for current_root, dirs, files in os.walk(root):
         # Skip hidden dirs and common noise dirs
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in {"__pycache__", "node_modules"})
+        dirs[:] = sorted(
+            d
+            for d in dirs
+            if not d.startswith(".") and d not in {"__pycache__", "node_modules"}
+        )
         cur_path = Path(current_root)
         inp_files = sorted(f for f in files if Path(f).suffix.lower() == INP_EXTENSION)
         if not inp_files:
             continue
-        fortran_files = sorted(f for f in files if Path(f).suffix.lower() in FORTRAN_EXTENSIONS)
+        fortran_files = sorted(
+            f for f in files if Path(f).suffix.lower() in FORTRAN_EXTENSIONS
+        )
         rel_dir = os.path.relpath(cur_path, root)
         for inp in inp_files:
             primary_f = fortran_files[0] if fortran_files else ""
@@ -364,18 +404,26 @@ def discover_cases(root_dir: str | Path) -> List[SimulationCase]:
 
 def build_command_spec(
     case: SimulationCase,
-    config: Dict[str, object],
-    cpus: Optional[int] = None,
-    extra_args: Optional[str] = None,
+    config: dict[str, object],
+    cpus: int | None = None,
+    extra_args: str | None = None,
     dry_run: bool = False,
-) -> Dict[str, object]:
+) -> CommandSpec:
     """Build subprocess argv, env, cwd, and a human-readable preview string."""
-    abaqus_exe = str(config.get("abaqus_path") or ("abaqus.bat" if is_windows() else "abaqus")).strip()
+    abaqus_exe = str(
+        config.get("abaqus_path") or ("abaqus.bat" if is_windows() else "abaqus")
+    ).strip()
     fortran_compiler = str(config.get("fortran_compiler_path") or "").strip()
     fortran_env_script = str(config.get("fortran_env_script") or "").strip()
     msvc_env_script = str(config.get("msvc_env_script") or "").strip()
-    eff_cpus, cpu_warning = clamp_cpus(cpus if cpus is not None else config.get("default_cpus", 1))
-    eff_extra = str(extra_args if extra_args is not None else config.get("default_extra_args", "interactive ask_delete=OFF")).strip()
+    eff_cpus, cpu_warning = clamp_cpus(
+        cpus if cpus is not None else config.get("default_cpus", 1)
+    )
+    eff_extra = str(
+        extra_args
+        if extra_args is not None
+        else config.get("default_extra_args", "interactive ask_delete=OFF")
+    ).strip()
 
     has_fortran = bool(case.fortran_file.strip())
     job_name = Path(case.inp_file).stem
@@ -447,7 +495,9 @@ def build_command_spec(
 
         shell_steps = []
         if has_fortran and fortran_env_script:
-            shell_steps.append(f"source {shlex.quote(fortran_env_script)} >/dev/null 2>&1 || true")
+            shell_steps.append(
+                f"source {shlex.quote(fortran_env_script)} >/dev/null 2>&1 || true"
+            )
         if has_fortran and fortran_compiler:
             comp_dir = str(Path(fortran_compiler).parent)
             shell_steps.append(f"export PATH={shlex.quote(comp_dir)}:$PATH")
@@ -470,19 +520,21 @@ def build_command_spec(
 
 def run_case(
     case: SimulationCase,
-    config: Dict[str, object],
-    on_log: Optional[Callable[[str], None]] = None,
-    cancel_event: Optional[threading.Event] = None,
-    cpus: Optional[int] = None,
-    extra_args: Optional[str] = None,
+    config: dict[str, object],
+    on_log: Callable[[str], None] | None = None,
+    cancel_event: threading.Event | None = None,
+    cpus: int | None = None,
+    extra_args: str | None = None,
     dry_run: bool = False,
-    process_holder: Optional[Dict[str, Optional[subprocess.Popen]]] = None,
+    process_holder: dict[str, subprocess.Popen[str] | None] | None = None,
 ) -> SimulationCase:
     def log(msg: str) -> None:
         if on_log:
             on_log(msg)
 
-    spec = build_command_spec(case, config, cpus=cpus, extra_args=extra_args, dry_run=dry_run)
+    spec = build_command_spec(
+        case, config, cpus=cpus, extra_args=extra_args, dry_run=dry_run
+    )
     case.command_preview = str(spec["preview"])
     case.status = "running"
     case.started_at = time.time()
@@ -494,7 +546,9 @@ def run_case(
     if spec.get("cpu_warning"):
         log(f"[WARN] {spec['cpu_warning']}")
     if case.extra_fortran_files:
-        log(f"[WARN] Multiple Fortran files found in {case.rel_dir}; using {case.fortran_file} (others: {', '.join(case.extra_fortran_files)})")
+        log(
+            f"[WARN] Multiple Fortran files found in {case.rel_dir}; using {case.fortran_file} (others: {', '.join(case.extra_fortran_files)})"
+        )
     log(f"[CMD] {case.command_preview}")
 
     if cancel_event and cancel_event.is_set():
@@ -537,7 +591,7 @@ def run_case(
             case.status = "failed"
             case.exit_code = ret
             log(f"[FAILED] {case.case_id} exited with code {ret}.")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         case.status = "failed"
         case.exit_code = -1
         log(f"[ERROR] {case.case_id}: {exc}")
@@ -549,13 +603,29 @@ def run_case(
     return case
 
 
-def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Cross-platform Abaqus + Fortran batch runner")
-    parser.add_argument("folder", nargs="?", help="Root folder containing Abaqus cases (and optional subfolders)")
-    parser.add_argument("--config", default=str(DEFAULT_CONFIG_PATH), help="Path to config.json")
-    parser.add_argument("--scan", action="store_true", help="Scan system for Abaqus solvers and Fortran compilers")
-    parser.add_argument("--list", action="store_true", help="List discovered cases without running them")
-    parser.add_argument("--dry-run", action="store_true", help="Print commands without executing Abaqus")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Cross-platform Abaqus + Fortran batch runner"
+    )
+    parser.add_argument(
+        "folder",
+        nargs="?",
+        help="Root folder containing Abaqus cases (and optional subfolders)",
+    )
+    parser.add_argument(
+        "--config", default=str(DEFAULT_CONFIG_PATH), help="Path to config.json"
+    )
+    parser.add_argument(
+        "--scan",
+        action="store_true",
+        help="Scan system for Abaqus solvers and Fortran compilers",
+    )
+    parser.add_argument(
+        "--list", action="store_true", help="List discovered cases without running them"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print commands without executing Abaqus"
+    )
     parser.add_argument("--cpus", type=int, default=None, help="Override CPU count")
     parser.add_argument("--extra", default=None, help="Override extra Abaqus arguments")
     args = parser.parse_args(argv)
@@ -567,7 +637,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     cfg = load_config(Path(args.config))
     target_dir = args.folder or str(cfg.get("default_work_dir") or "")
     if not target_dir:
-        parser.error("Please provide a folder path or set default_work_dir in config.json (or use --scan).")
+        parser.error(
+            "Please provide a folder path or set default_work_dir in config.json (or use --scan)."
+        )
 
     cases = discover_cases(target_dir)
     if args.list:
