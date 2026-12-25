@@ -1,0 +1,9 @@
+{
+  "abaqus_path": "",
+  "fortran_compiler_path": "",
+  "fortran_env_script": "",
+  "msvc_env_script": "",
+  "default_cpus": 1,
+  "default_extra_args": "interactive ask_delete=OFF",
+  "default_work_dir": ""
+}

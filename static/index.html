@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Abaqus + Fortran Runner</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-alt: #162032;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13.5px;
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: #0b1220;
+      border: 1px solid var(--border);
+    }
+    .badge.running { border-color: var(--accent); color: var(--accent); }
+    .badge.completed { border-color: var(--success); color: var(--success); }
+    .badge.failed { border-color: var(--danger); color: var(--danger); }
+    .badge.cancelled { border-color: var(--warn); color: var(--warn); }
+
+    main {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 16px;
+      display: grid;
+      gap: 14px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--panel-alt);
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .card-header h2 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    .card-body { padding: 14px; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 12px;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .grow { flex: 1; min-width: 220px; }
+    label {
+      display: block;
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    input[type="text"], input[type="number"], select {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    button {
+      padding: 7px 13px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #273549;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 500;
+      transition: background 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    button:hover:not(:disabled) {
+      background: #334155;
+      border-color: #475569;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.danger {
+      background: #7f1d1d;
+      border-color: #991b1b;
+      color: #fecaca;
+    }
+    button.danger:hover:not(:disabled) { background: #991b1b; }
+
+    .workspace-split {
+      display: grid;
+      grid-template-columns: minmax(290px, 340px) 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .workspace-split { grid-template-columns: 1fr; }
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    th, td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      background: #141e30;
+    }
+    td.mono { font-family: var(--mono); font-size: 11.5px; }
+
+    .progress-wrap {
+      width: 100%;
+      height: 10px;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0 10px;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--success));
+      transition: width 0.25s ease;
+    }
+
+    pre.console {
+      margin: 0;
+      padding: 12px;
+      background: #090f1d;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 11.8px;
+      line-height: 1.45;
+      max-height: 280px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .tree {
+      font-family: var(--mono);
+      font-size: 12px;
+      max-height: 460px;
+      overflow: auto;
+      padding: 4px 0;
+    }
+    .tree-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .tree-item:hover { background: #26354d; }
+    .tree-item.active { background: #0c4a6e; color: #e0f2fe; }
+    .tree-item.binary { color: var(--muted); opacity: 0.72; }
+    .tree-children { padding-left: 16px; border-left: 1px dashed #334155; margin-left: 12px; }
+    .tree-size { margin-left: auto; color: var(--muted); font-size: 10.5px; }
+
+    .viewer-wrap {
+      background: #090f1d;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      max-height: 460px;
+      overflow: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .viewer-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .viewer-table td {
+      border: none;
+      padding: 0 10px;
+      vertical-align: top;
+      white-space: pre;
+    }
+    .viewer-table td.ln {
+      width: 1%;
+      text-align: right;
+      color: #64748b;
+      user-select: none;
+      border-right: 1px solid #1e293b;
+      background: #0d1526;
+    }
+    .toast {
+      font-size: 12px;
+      color: var(--accent);
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+    .pill-status {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+    }
+    .pill-status.pending { color: var(--muted); }
+    .pill-status.running { color: var(--accent); border-color: var(--accent); }
+    .pill-status.completed { color: var(--success); border-color: var(--success); }
+    .pill-status.failed { color: var(--danger); border-color: var(--danger); }
+    .pill-status.cancelled { color: var(--warn); border-color: var(--warn); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Abaqus + Fortran Runner</h1>
+      <div class="subtitle">Cross-platform batch runner, compiler scanner, case explorer &amp; ASCII viewer</div>
+    </div>
+    <div class="row">
+      <span id="globalBadge" class="badge">Idle</span>
+      <span id="toast" class="toast"></span>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. Environment & Config Card -->
+    <section class="card">
+      <div class="card-header">
+        <h2>1. Solver &amp; Compiler Configuration (config.json)</h2>
+        <div class="row">
+          <button id="btnScan" onclick="scanSystem()">Scan PC for Solvers &amp; Compilers</button>
+          <button class="primary" onclick="saveConfig()">Save Config</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="grid-2">
+          <div>
+            <label>Abaqus Solver Path (abaqus.bat / abaqus)</label>
+            <div class="row">
+              <select id="selAbaqus" onchange="applySelect('selAbaqus', 'inpAbaqus')" style="flex:1"></select>
+            </div>
+            <input type="text" id="inpAbaqus" placeholder="e.g. C:\SIMULIA\Commands\abaqus.bat" style="margin-top:6px" />
+          </div>
+          <div>
+            <label>Fortran Compiler Path (ifx / ifort / gfortran)</label>
+            <select id="selFortran" onchange="applySelect('selFortran', 'inpFortran')"></select>
+            <input type="text" id="inpFortran" placeholder="e.g. C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin\ifx.exe" style="margin-top:6px" />
+          </div>
+          <div>
+            <label>Fortran Environment Script (setvars.bat / vars.bat / vars.sh)</label>
+            <select id="selEnvScript" onchange="applySelect('selEnvScript', 'inpEnvScript')"></select>
+            <input type="text" id="inpEnvScript" placeholder="e.g. C:\Program Files (x86)\Intel\oneAPI\setvars.bat" style="margin-top:6px" />
+          </div>
+          <div>
+            <label>MSVC Environment Script (Windows vcvars64.bat, optional)</label>
+            <select id="selMsvc" onchange="applySelect('selMsvc', 'inpMsvc')"></select>
+            <input type="text" id="inpMsvc" placeholder="Optional vcvars64.bat path" style="margin-top:6px" />
+          </div>
+          <div>
+            <label>Default CPUs</label>
+            <input type="number" id="inpCpus" min="1" value="1" />
+          </div>
+          <div>
+            <label>Default Extra Abaqus Arguments</label>
+            <input type="text" id="inpExtraArgs" placeholder="interactive ask_delete=OFF" />
+          </div>
+        </div>
+        <div id="scanSummary" class="muted" style="margin-top:10px">
+          Click <strong>Scan PC for Solvers &amp; Compilers</strong> to discover all installed Abaqus and Fortran toolchains.
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Cases & Execution Card -->
+    <section class="card">
+      <div class="card-header">
+        <h2>2. Simulation Folder, Cases &amp; Progress</h2>
+        <div class="row">
+          <button onclick="startRun(true)" id="btnDryRun">Dry Run (Preview)</button>
+          <button class="primary" onclick="startRun(false)" id="btnRun">Execute Selected</button>
+          <button class="danger" onclick="stopRun()" id="btnStop" disabled>Stop</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="row" style="margin-bottom:10px">
+          <div class="grow">
+            <input type="text" id="inpWorkDir" placeholder="Enter root folder containing .inp and .f/.f90 cases (subfolders supported)" />
+          </div>
+          <button class="primary" onclick="loadFolder()">Load Folder</button>
+          <button onclick="toggleSelectAll()">Toggle All</button>
+        </div>
+
+        <div class="row" style="justify-content:space-between">
+          <span id="progressText" class="muted">No active run.</span>
+          <span id="caseCount" class="muted">0 case(s) discovered</span>
+        </div>
+        <div class="progress-wrap">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+
+        <div style="overflow:auto; max-height:220px; margin-bottom:12px">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:36px">Run</th>
+                <th>Subfolder</th>
+                <th>Input (.inp)</th>
+                <th>Fortran Subroutine</th>
+                <th>Status</th>
+                <th>Exit</th>
+              </tr>
+            </thead>
+            <tbody id="casesBody">
+              <tr><td colspan="6" class="muted">Load a folder to discover .inp and Fortran files.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <label>Live Output Log</label>
+        <pre id="consoleLog" class="console">Ready.</pre>
+      </div>
+    </section>
+
+    <!-- 3. File Tree & ASCII Viewer -->
+    <section class="workspace-split">
+      <section class="card">
+        <div class="card-header">
+          <h2>3. Folder &amp; File Tree</h2>
+          <button onclick="loadTree()" id="btnRefreshTree">Refresh</button>
+        </div>
+        <div class="card-body" style="padding:8px">
+          <div id="treeContainer" class="tree">
+            <div class="muted" style="padding:8px">Load a folder above to browse its structure.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2 id="viewerTitle">ASCII File Viewer</h2>
+          <div class="row">
+            <span id="viewerMeta" class="muted"></span>
+            <button onclick="copyViewerText()" id="btnCopy" disabled>Copy</button>
+          </div>
+        </div>
+        <div class="card-body" style="padding:10px">
+          <div id="viewerWrap" class="viewer-wrap">
+            <div class="muted" style="padding:14px">Click any ASCII file in the tree (.inp, .f, .f90, .dat, .msg, .sta, .log, etc.) to inspect its contents.</div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    let currentCases = [];
+    let currentRoot = "";
+    let currentFileContent = "";
+    let selectedCaseIds = new Set();
+    let eventSource = null;
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.color = isError ? "#f87171" : "#38bdf8";
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { el.textContent = ""; }, 4000);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    function populateSelect(id, items, placeholder, currentVal) {
+      const sel = document.getElementById(id);
+      sel.innerHTML = "";
+      const opt0 = document.createElement("option");
+      opt0.value = "";
+      opt0.textContent = items.length ? `-- Select detected ${placeholder} --` : `-- None detected (enter path below) --`;
+      sel.appendChild(opt0);
+      for (const item of items) {
+        const opt = document.createElement("option");
+        opt.value = item.path;
+        opt.textContent = item.label || item.path;
+        if (currentVal && currentVal.toLowerCase() === item.path.toLowerCase()) {
+          opt.selected = true;
+        }
+        sel.appendChild(opt);
+      }
+    }
+
+    function applySelect(selId, inpId) {
+      const val = document.getElementById(selId).value;
+      if (val) document.getElementById(inpId).value = val;
+    }
+
+    async function loadConfig() {
+      const res = await fetch("/api/config");
+      const cfg = await res.json();
+      document.getElementById("inpAbaqus").value = cfg.abaqus_path || "";
+      document.getElementById("inpFortran").value = cfg.fortran_compiler_path || "";
+      document.getElementById("inpEnvScript").value = cfg.fortran_env_script || "";
+      document.getElementById("inpMsvc").value = cfg.msvc_env_script || "";
+      document.getElementById("inpCpus").value = cfg.default_cpus || 1;
+      document.getElementById("inpExtraArgs").value = cfg.default_extra_args || "interactive ask_delete=OFF";
+      if (cfg.default_work_dir) {
+        document.getElementById("inpWorkDir").value = cfg.default_work_dir;
+      }
+    }
+
+    async function saveConfig() {
+      const payload = {
+        abaqus_path: document.getElementById("inpAbaqus").value.trim(),
+        fortran_compiler_path: document.getElementById("inpFortran").value.trim(),
+        fortran_env_script: document.getElementById("inpEnvScript").value.trim(),
+        msvc_env_script: document.getElementById("inpMsvc").value.trim(),
+        default_cpus: parseInt(document.getElementById("inpCpus").value || "1", 10),
+        default_extra_args: document.getElementById("inpExtraArgs").value.trim(),
+        default_work_dir: document.getElementById("inpWorkDir").value.trim(),
+      };
+      const res = await fetch("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        showToast("Saved config.json");
+      } else {
+        const err = await res.json();
+        showToast(err.error || "Save failed", true);
+      }
+    }
+
+    async function scanSystem() {
+      const btn = document.getElementById("btnScan");
+      btn.disabled = true;
+      btn.textContent = "Scanning...";
+      try {
+        const res = await fetch("/api/scan", { method: "POST" });
+        const data = await res.json();
+        populateSelect("selAbaqus", data.abaqus || [], "Abaqus solver", document.getElementById("inpAbaqus").value);
+        populateSelect("selFortran", data.fortran || [], "Fortran compiler", document.getElementById("inpFortran").value);
+        populateSelect("selEnvScript", data.fortran_env_scripts || [], "env script", document.getElementById("inpEnvScript").value);
+        populateSelect("selMsvc", data.msvc_env_scripts || [], "MSVC script", document.getElementById("inpMsvc").value);
+
+        document.getElementById("scanSummary").innerHTML =
+          `Detected on <strong>${escapeHtml(data.platform)}</strong>: ` +
+          `<strong>${(data.abaqus || []).length}</strong> Abaqus solver(s), ` +
+          `<strong>${(data.fortran || []).length}</strong> Fortran compiler(s), ` +
+          `<strong>${(data.fortran_env_scripts || []).length}</strong> oneAPI env script(s), ` +
+          `<strong>${(data.msvc_env_scripts || []).length}</strong> MSVC script(s).`;
+        showToast("Scan complete");
+      } catch (e) {
+        showToast("Scan failed: " + e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Scan PC for Solvers & Compilers";
+      }
+    }
+
+    async function loadFolder() {
+      const dir = document.getElementById("inpWorkDir").value.trim();
+      if (!dir) {
+        showToast("Enter a folder path first", true);
+        return;
+      }
+      currentRoot = dir;
+      await Promise.all([loadCases(dir), loadTree(dir)]);
+    }
+
+    async function loadCases(dir) {
+      const res = await fetch(`/api/cases?dir=${encodeURIComponent(dir)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Failed to load cases", true);
+        return;
+      }
+      currentRoot = data.dir;
+      document.getElementById("inpWorkDir").value = data.dir;
+      currentCases = data.cases || [];
+      selectedCaseIds = new Set(currentCases.map(c => c.case_id));
+      renderCases();
+    }
+
+    function renderCases() {
+      const tbody = document.getElementById("casesBody");
+      document.getElementById("caseCount").textContent = `${currentCases.length} case(s) discovered`;
+      if (!currentCases.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="muted">No .inp files found in this folder or its subfolders.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = currentCases.map(c => {
+        const checked = selectedCaseIds.has(c.case_id) ? "checked" : "";
+        const exitVal = c.exit_code === null || c.exit_code === undefined ? "—" : c.exit_code;
+        return `<tr>
+          <td><input type="checkbox" ${checked} onchange="toggleCase('${c.case_id}', this.checked)" /></td>
+          <td class="mono">${escapeHtml(c.rel_dir)}</td>
+          <td class="mono">${escapeHtml(c.inp_file)}</td>
+          <td class="mono">${escapeHtml(c.fortran_file || "(none)")}</td>
+          <td><span class="pill-status ${c.status}">${c.status}</span></td>
+          <td class="mono">${exitVal}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    function toggleCase(id, isChecked) {
+      if (isChecked) selectedCaseIds.add(id);
+      else selectedCaseIds.delete(id);
+    }
+
+    function toggleSelectAll() {
+      if (selectedCaseIds.size === currentCases.length) selectedCaseIds.clear();
+      else selectedCaseIds = new Set(currentCases.map(c => c.case_id));
+      renderCases();
+    }
+
+    async function loadTree(dirArg) {
+      const dir = dirArg || document.getElementById("inpWorkDir").value.trim();
+      if (!dir) return;
+      const res = await fetch(`/api/tree?dir=${encodeURIComponent(dir)}&depth=6`);
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Failed to load tree", true);
+        return;
+      }
+      const container = document.getElementById("treeContainer");
+      container.innerHTML = "";
+      container.appendChild(renderTreeNode(data.tree, true));
+      if (data.truncated) {
+        const note = document.createElement("div");
+        note.className = "muted";
+        note.style.padding = "6px 8px";
+        note.textContent = "Tree truncated at entry limit.";
+        container.appendChild(note);
+      }
+    }
+
+    function renderTreeNode(node, expandedDefault = false) {
+      const wrapper = document.createElement("div");
+      const item = document.createElement("div");
+      item.className = "tree-item" + (!node.is_dir && !node.ascii ? " binary" : "");
+
+      if (node.is_dir) {
+        const caret = document.createElement("span");
+        caret.textContent = expandedDefault ? "▾ 📁" : "▸ 📁";
+        const label = document.createElement("span");
+        label.textContent = node.name;
+        item.appendChild(caret);
+        item.appendChild(label);
+
+        const kids = document.createElement("div");
+        kids.className = "tree-children";
+        kids.style.display = expandedDefault ? "block" : "none";
+        for (const ch of (node.children || [])) {
+          kids.appendChild(renderTreeNode(ch, false));
+        }
+
+        item.onclick = () => {
+          const open = kids.style.display !== "none";
+          kids.style.display = open ? "none" : "block";
+          caret.textContent = open ? "▸ 📁" : "▾ 📁";
+        };
+        wrapper.appendChild(item);
+        wrapper.appendChild(kids);
+      } else {
+        const icon = document.createElement("span");
+        icon.textContent = node.ascii ? "📄" : "🔒";
+        const label = document.createElement("span");
+        label.textContent = node.name;
+        const size = document.createElement("span");
+        size.className = "tree-size";
+        size.textContent = formatBytes(node.size || 0);
+        item.appendChild(icon);
+        item.appendChild(label);
+        item.appendChild(size);
+
+        item.onclick = () => {
+          document.querySelectorAll(".tree-item.active").forEach(el => el.classList.remove("active"));
+          item.classList.add("active");
+          openFile(node.path, node.name);
+        };
+        wrapper.appendChild(item);
+      }
+      return wrapper;
+    }
+
+    async function openFile(path, name) {
+      const res = await fetch(`/api/file?path=${encodeURIComponent(path)}&root=${encodeURIComponent(currentRoot)}`);
+      const data = await res.json();
+      const wrap = document.getElementById("viewerWrap");
+      const title = document.getElementById("viewerTitle");
+      const meta = document.getElementById("viewerMeta");
+      const btnCopy = document.getElementById("btnCopy");
+
+      if (!res.ok) {
+        title.textContent = name || "ASCII File Viewer";
+        meta.textContent = "";
+        btnCopy.disabled = true;
+        currentFileContent = "";
+        wrap.innerHTML = `<div class="muted" style="padding:14px;color:#f87171">${escapeHtml(data.error || "Cannot open file")}</div>`;
+        return;
+      }
+
+      title.textContent = data.name;
+      meta.textContent = `${formatBytes(data.size)}${data.truncated ? " (truncated preview)" : ""}`;
+      currentFileContent = data.content;
+      btnCopy.disabled = false;
+
+      const lines = data.content.split(/\r?\n/);
+      const rows = lines.map((ln, idx) =>
+        `<tr><td class="ln">${idx + 1}</td><td>${escapeHtml(ln)}</td></tr>`
+      ).join("");
+      wrap.innerHTML = `<table class="viewer-table">${rows}</table>`;
+    }
+
+    async function copyViewerText() {
+      if (!currentFileContent) return;
+      await navigator.clipboard.writeText(currentFileContent);
+      showToast("Copied file content");
+    }
+
+    async function startRun(dryRun) {
+      const dir = document.getElementById("inpWorkDir").value.trim();
+      if (!dir) {
+        showToast("Load a folder first", true);
+        return;
+      }
+      if (!currentCases.length) {
+        await loadCases(dir);
+      }
+      const ids = Array.from(selectedCaseIds);
+      if (!ids.length) {
+        showToast("Select at least one case", true);
+        return;
+      }
+      document.getElementById("consoleLog").textContent = "";
+      const res = await fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dir,
+          case_ids: ids,
+          cpus: parseInt(document.getElementById("inpCpus").value || "1", 10),
+          extra_args: document.getElementById("inpExtraArgs").value.trim(),
+          dry_run: dryRun,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Failed to start run", true);
+        return;
+      }
+      applyStatus(data);
+    }
+
+    async function stopRun() {
+      await fetch("/api/stop", { method: "POST" });
+      showToast("Stop requested");
+    }
+
+    function applyStatus(status) {
+      const badge = document.getElementById("globalBadge");
+      const btnRun = document.getElementById("btnRun");
+      const btnDry = document.getElementById("btnDryRun");
+      const btnStop = document.getElementById("btnStop");
+
+      btnRun.disabled = status.running;
+      btnDry.disabled = status.running;
+      btnStop.disabled = !status.running;
+
+      if (status.running) {
+        badge.textContent = status.dry_run ? "Dry-Running" : "Running";
+        badge.className = "badge running";
+      } else if (status.total > 0 && status.failed > 0) {
+        badge.textContent = `Finished (${status.failed} failed)`;
+        badge.className = "badge failed";
+      } else if (status.total > 0 && status.completed === status.total) {
+        badge.textContent = "Completed";
+        badge.className = "badge completed";
+      } else {
+        badge.textContent = "Idle";
+        badge.className = "badge";
+      }
+
+      const pct = Math.round(status.progress || 0);
+      document.getElementById("progressBar").style.width = pct + "%";
+      document.getElementById("progressText").textContent = status.total
+        ? `${status.completed}/${status.total} completed, ${status.failed} failed, ${status.cancelled} cancelled (${pct}%)`
+        : "No active run.";
+
+      if (status.cases && status.cases.length) {
+        const byId = new Map(status.cases.map(c => [c.case_id, c]));
+        currentCases = currentCases.map(c => byId.get(c.case_id) || c);
+        renderCases();
+      }
+
+      if (status.logs && status.logs.length && !document.getElementById("consoleLog").textContent.trim()) {
+        const con = document.getElementById("consoleLog");
+        con.textContent = status.logs.join("\n");
+        con.scrollTop = con.scrollHeight;
+      }
+    }
+
+    function connectSSE() {
+      if (eventSource) eventSource.close();
+      eventSource = new EventSource("/api/logs/stream");
+      eventSource.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === "status") {
+            applyStatus(msg.data);
+          } else if (msg.type === "log") {
+            const con = document.getElementById("consoleLog");
+            con.textContent += (con.textContent ? "\n" : "") + msg.data;
+            con.scrollTop = con.scrollHeight;
+          }
+        } catch (_) {}
+      };
+    }
+
+    (async () => {
+      await loadConfig();
+      connectSSE();
+      populateSelect("selAbaqus", [], "Abaqus solver", "");
+      populateSelect("selFortran", [], "Fortran compiler", "");
+      populateSelect("selEnvScript", [], "env script", "");
+      populateSelect("selMsvc", [], "MSVC script", "");
+    })();
+  </script>
+</body>
+</html>
