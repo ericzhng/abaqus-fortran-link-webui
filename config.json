@@ -1,9 +1,9 @@
 {
-  "abaqus_path": "",
-  "fortran_compiler_path": "",
-  "fortran_env_script": "",
-  "msvc_env_script": "",
-  "default_cpus": 1,
+  "abaqus_path": "C:\\SIMULIA\\Commands\\abaqus.bat",
+  "fortran_compiler_path": "C:\\Program Files (x86)\\Intel\\oneAPI\\compiler\\2025.3\\bin\\ifx.exe",
+  "fortran_env_script": "C:\\Program Files (x86)\\Intel\\oneAPI\\compiler\\2025.3\\env\\vars.bat",
+  "msvc_env_script": "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat",
+  "default_cpus": 8,
   "default_extra_args": "interactive ask_delete=OFF",
   "default_work_dir": ""
 }
