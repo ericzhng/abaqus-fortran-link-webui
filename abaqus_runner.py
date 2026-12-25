@@ -59,6 +59,72 @@ def is_windows() -> bool:
     return os.name == "nt" or platform.system().lower().startswith("win")
 
 
+def get_max_cpus() -> int:
+    """Return physical CPU core count (excluding SMT/hyper-threading logical threads)."""
+    try:
+        if is_windows():
+            proc = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    "(Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfCores -Sum).Sum",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            val = proc.stdout.strip()
+            if proc.returncode == 0 and val.isdigit() and int(val) > 0:
+                return int(val)
+        elif platform.system().lower() == "darwin":
+            proc = subprocess.run(
+                ["sysctl", "-n", "hw.physicalcpu"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            val = proc.stdout.strip()
+            if proc.returncode == 0 and val.isdigit() and int(val) > 0:
+                return int(val)
+        else:
+            # Linux: count unique (physical id, core id) pairs from /proc/cpuinfo
+            cpuinfo = Path("/proc/cpuinfo")
+            if cpuinfo.exists():
+                cores = set()
+                phys_id = "0"
+                for line in cpuinfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if line.startswith("physical id"):
+                        phys_id = line.split(":", 1)[1].strip()
+                    elif line.startswith("core id"):
+                        core_id = line.split(":", 1)[1].strip()
+                        cores.add((phys_id, core_id))
+                if cores:
+                    return len(cores)
+    except Exception:
+        pass
+    return max(1, os.cpu_count() or 1)
+
+
+def clamp_cpus(value: object, on_log: Optional[Callable[[str], None]] = None) -> tuple[int, str]:
+    max_cpus = get_max_cpus()
+    warning = ""
+    try:
+        cpus = int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        cpus = 1
+        warning = f"Invalid CPU count '{value}'; defaulting to 1."
+    if cpus < 1:
+        cpus = 1
+        warning = "CPU count must be at least 1; set to 1."
+    elif cpus > max_cpus:
+        warning = f"Requested CPU count ({cpus}) exceeds PC physical cores ({max_cpus}); reduced to {max_cpus}."
+        cpus = max_cpus
+    if warning and on_log:
+        on_log(f"[WARN] {warning}")
+    return cpus, warning
+
+
 def load_config(config_path: Optional[Path] = None) -> Dict[str, object]:
     path = Path(config_path) if config_path else DEFAULT_CONFIG_PATH
     cfg = dict(DEFAULT_CONFIG)
@@ -78,11 +144,7 @@ def save_config(cfg: Dict[str, object], config_path: Optional[Path] = None) -> D
     for k in DEFAULT_CONFIG:
         if k in cfg:
             merged[k] = cfg[k]
-    # Normalize numeric default_cpus
-    try:
-        merged["default_cpus"] = max(1, int(merged.get("default_cpus", 1)))
-    except (TypeError, ValueError):
-        merged["default_cpus"] = 1
+    merged["default_cpus"], _ = clamp_cpus(merged.get("default_cpus", 1))
     path.write_text(json.dumps(merged, indent=2) + "\n", encoding="utf-8")
     return merged
 
@@ -259,6 +321,7 @@ def scan_system() -> Dict[str, object]:
     return {
         "platform": platform.platform(),
         "is_windows": is_windows(),
+        "max_cpus": get_max_cpus(),
         "abaqus": scan_abaqus_installations(),
         "fortran": scan_fortran_compilers(),
         "fortran_env_scripts": scan_env_scripts(),
@@ -311,15 +374,21 @@ def build_command_spec(
     fortran_compiler = str(config.get("fortran_compiler_path") or "").strip()
     fortran_env_script = str(config.get("fortran_env_script") or "").strip()
     msvc_env_script = str(config.get("msvc_env_script") or "").strip()
-    eff_cpus = max(1, int(cpus if cpus is not None else config.get("default_cpus", 1)))
+    eff_cpus, cpu_warning = clamp_cpus(cpus if cpus is not None else config.get("default_cpus", 1))
     eff_extra = str(extra_args if extra_args is not None else config.get("default_extra_args", "interactive ask_delete=OFF")).strip()
 
+    has_fortran = bool(case.fortran_file.strip())
     job_name = Path(case.inp_file).stem
     env = os.environ.copy()
     env["ABAQUS_EXE"] = abaqus_exe
-    env["FORTRAN_COMPILER"] = fortran_compiler
-    env["FORTRAN_ENV_SCRIPT"] = fortran_env_script
-    env["MSVC_ENV_SCRIPT"] = msvc_env_script
+    if has_fortran:
+        env["FORTRAN_COMPILER"] = fortran_compiler
+        env["FORTRAN_ENV_SCRIPT"] = fortran_env_script
+        env["MSVC_ENV_SCRIPT"] = msvc_env_script
+    else:
+        env.pop("FORTRAN_COMPILER", None)
+        env.pop("FORTRAN_ENV_SCRIPT", None)
+        env.pop("MSVC_ENV_SCRIPT", None)
     env["EXTRA_ARGS"] = eff_extra
     if dry_run:
         env["DRY_RUN"] = "1"
@@ -377,9 +446,9 @@ def build_command_spec(
         abq_cmd = " ".join(abq_parts)
 
         shell_steps = []
-        if fortran_env_script:
+        if has_fortran and fortran_env_script:
             shell_steps.append(f"source {shlex.quote(fortran_env_script)} >/dev/null 2>&1 || true")
-        if fortran_compiler:
+        if has_fortran and fortran_compiler:
             comp_dir = str(Path(fortran_compiler).parent)
             shell_steps.append(f"export PATH={shlex.quote(comp_dir)}:$PATH")
         if dry_run:
@@ -395,6 +464,7 @@ def build_command_spec(
         "env": env,
         "cwd": case.case_dir,
         "preview": preview,
+        "cpu_warning": cpu_warning,
     }
 
 
@@ -421,6 +491,8 @@ def run_case(
 
     mode_tag = " [DRY-RUN]" if dry_run else ""
     log(f"=== Starting {case.case_id}{mode_tag}: {case.rel_dir}/{case.inp_file} ===")
+    if spec.get("cpu_warning"):
+        log(f"[WARN] {spec['cpu_warning']}")
     if case.extra_fortran_files:
         log(f"[WARN] Multiple Fortran files found in {case.rel_dir}; using {case.fortran_file} (others: {', '.join(case.extra_fortran_files)})")
     log(f"[CMD] {case.command_preview}")
